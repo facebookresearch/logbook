@@ -1,0 +1,41 @@
+{
+ "logbook": {
+  "recordings": 163,
+  "bF1 (micro)": 0.46,
+  "evER (macro)": 0.745,
+  "fAcc (micro)": 0.646,
+  "dR": 0.55,
+  "dP": 0.55,
+  "dF1": 0.55,
+  "hit rate": 0.329,
+  "redundancy": 0.227,
+  "Ego4D events / 5 min": 0.57,
+  "Ego4D event length (s)": 528,
+  "EgoLife events / 5 min": 0.4,
+  "EgoLife event length (s)": 754,
+  "Ego4D facts / 5 min": 3.64,
+  "EgoLife facts / 5 min": 48.67
+ },
+ "ours": {
+  "recordings": 149,
+  "bF1 (micro)": 0.5357142857142857,
+  "evER (macro)": 0.616674656439757,
+  "fAcc (micro)": 0.6571481146282019,
+  "dR": 0.5592705167173252,
+  "dP": 0.5592705167173252,
+  "dF1": 0.5592705167173252,
+  "hit rate": 0.38203125,
+  "redundancy": 0.3865811099853653,
+  "Ego4D events / 5 min": 0.5758635698835292,
+  "Ego4D event length (s)": 520.956726018762,
+  "Ego4D facts / 5 min": 5.116282988789085,
+  "EgoLife events / 5 min": 0.46092290084725296,
+  "EgoLife event length (s)": 650.8680724011544,
+  "EgoLife facts / 5 min": 56.24755893261315
+ },
+ "checks": {
+  "ours: redundancy (scripts/human_baseline.py)": 0.3865811099853653,
+  "logbook: redundancy (scripts/human_baseline.py on the Logbook manifest)": 0.2269021739130435,
+  "logbook: hit rate (scripts/human_baseline.py on the Logbook manifest)": 0.3294010889292196
+ }
+}

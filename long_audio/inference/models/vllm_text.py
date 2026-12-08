@@ -382,8 +382,7 @@ class Gemma4_31BTextAdapter(VLLMTextAdapter):
                     f"0.21.0 silently drops language_model.* LoRA entries for "
                     f"Gemma4ForConditionalGeneration. Merge the adapter into a "
                     f"plain checkpoint first:\n"
-                    f"  ADAPTER_DIR={self.adapter_dir} \\\n"
-                    f"    sbatch slurm_scripts/merge_lora.sbatch\n"
+                    f"  python scripts/merge_lora.py --adapter-dir {self.adapter_dir}\n"
                     f"(writes {merged}/), then re-run inference."
                 )
             print(

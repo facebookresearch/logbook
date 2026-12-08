@@ -4,11 +4,12 @@
 # This source code is licensed under the CC-BY-NC-4.0 license found in the
 # LICENSE file in the root directory of this source tree.
 
-"""Stage 5 of the EgoLife data-prep pipeline: assemble the final manifest.json.
+"""Stage 6 of the EgoLife data-prep pipeline: assemble the final manifest.json.
 
 Reads Stage 2's ``audio_manifest.json`` (per-session FLAC paths and
 wall-clock windows), Stage 3's translated DenseCaption fragments, and
-Stage 4's ``activity_labels.json`` (per-session actions runs). Emits
+Stage 5's ``summarized_labels.json`` (per-window prose summary wrapping
+Stage 4's ``activity_labels.json`` with a new ``summary`` field). Emits
 ``<egolife>/manifest.json`` in Ego4D's ``passes.{1}.actions`` +
 ``passes.{1}.summaries`` shape (single pass — EgoLife has one annotator
 source). CPU-only.
@@ -28,12 +29,16 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
+from long_audio.datasets.versions import add_version_arg, preset
 from long_audio.utils.events import tile_by_midpoint
 from long_audio.utils.paths import to_repo_relative
 
 DEFAULT_AUDIO_MANIFEST = REPO_ROOT / "datasets" / "egolife" / "audio" / "audio_manifest.json"
 DEFAULT_TRANSLATED_ROOT = REPO_ROOT / "datasets" / "egolife" / "translated" / "DenseCaption"
-DEFAULT_ACTIVITY_LABELS = REPO_ROOT / "datasets" / "egolife" / "activity_labels.json"
+# Prefer Stage 5's summarized_labels.json (adds a per-window `summary`
+# field on top of Stage 4's activity_labels.json). Falls back to
+# activity_labels.json via the --activity-labels alias if Stage 5 was skipped.
+DEFAULT_LABELS = REPO_ROOT / "datasets" / "egolife" / "summarized_labels.json"
 DEFAULT_OUTPUT = REPO_ROOT / "datasets" / "egolife" / "manifest.json"
 
 # Non-overlapping 5-min tiles for summaries[], matching Stage 4's
@@ -121,36 +126,56 @@ def _build_summaries(
     tiles = tile_by_midpoint(fragments, session_dur_s, window_s)
     if len(tiles) != len(stage4_windows):
         raise RuntimeError(
-            f"Stage 4 window count ({len(stage4_windows)}) != Stage 5 tile "
+            f"Stage 4 window count ({len(stage4_windows)}) != Stage 6 tile "
             f"count ({len(tiles)}) for session_dur_s={session_dur_s:.1f}. "
             f"tile_by_midpoint must produce identical partitions given the "
             f"same (session_dur_s, window_s)."
         )
     summaries = []
     for (t_start, t_end, tile_frags), w in zip(tiles, stage4_windows):
-        # Boundary sanity check: Stage 4 and Stage 5 tile edges should match.
+        # Boundary sanity check: Stage 4 and Stage 6 tile edges should match.
+        # (Stage 5 does not change window boundaries.)
         if abs(t_start - w["start"]) > 1e-6 or abs(t_end - w["end"]) > 1e-6:
             raise RuntimeError(
                 f"tile boundary mismatch: stage5=[{t_start:.6f}-{t_end:.6f}] "
                 f"vs stage4=[{w['start']:.6f}-{w['end']:.6f}]"
             )
-        # text_en for downstream eval is Stage 4's CLEANED (wearer-aligned)
-        # text, so AFG atoms + summary prose stay consistent. Raw
-        # concatenation stays available on Stage 4's windows for provenance.
-        text_en = w["cleaned_text"]
-        text_zh = " ".join(f["text_zh"] for f in tile_frags)
-        if not text_en:
+        # text_en (primary downstream field) is Stage 5's prose summary
+        # (~1-2 sentences, past tense, Ego4D-style). text_en_raw preserves
+        # Stage 4's CLEANED fragment concatenation for provenance + any
+        # downstream that wants the dense signal. If Stage 5 was skipped
+        # (summary field absent/empty), text_en falls back to text_en_raw
+        # so legacy pipelines don't break — but surface a warning once.
+        text_en_raw = w["cleaned_text"]
+        text_zh_raw = " ".join(f["text_zh"] for f in tile_frags)
+        if not text_en_raw:
             raise ValueError(
                 f"empty summary tile [{t_start:.1f}-{t_end:.1f}] in "
                 f"session_dur_s={session_dur_s:.1f} — DenseCaption coverage "
                 f"gap or wall-clock alignment drift"
             )
+        summary = (w.get("summary") or "").strip()
+        if not summary:
+            if not _build_summaries._warned_no_stage5:
+                print(
+                    "[build] WARN: no `summary` field in labels input — "
+                    "falling back to text_en = text_en_raw (cleaned "
+                    "fragments). Run Stage 5 (summarize.py) to populate.",
+                    flush=True,
+                )
+                _build_summaries._warned_no_stage5 = True
+            summary = text_en_raw
         summaries.append({
             "start": t_start, "end": t_end,
-            "text_en": text_en, "text_zh": text_zh,
+            "text_en": summary,
+            "text_en_raw": text_en_raw,
+            "text_zh_raw": text_zh_raw,
             "facts": w["facts"],
         })
     return summaries
+
+
+_build_summaries._warned_no_stage5 = False  # one-shot warning flag
 
 
 class MissingVideoError(KeyError):
@@ -297,7 +322,16 @@ def main() -> int:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--audio-manifest", type=Path, default=DEFAULT_AUDIO_MANIFEST)
     p.add_argument("--translated-root", type=Path, default=DEFAULT_TRANSLATED_ROOT)
-    p.add_argument("--activity-labels", type=Path, default=DEFAULT_ACTIVITY_LABELS)
+    p.add_argument(
+        "--labels", type=Path, default=None,
+        help="Stage 5's summarized_labels.json (default for --version v2) or Stage 4's activity_labels.json "
+        "(default for v1, which has no summarize stage; text_en falls back to raw cleaned fragments when the "
+        "`summary` field is absent).",
+    )
+    add_version_arg(p)
+    # Back-compat alias — older sbatch / scripts call `--activity-labels`.
+    p.add_argument("--activity-labels", dest="labels", type=Path,
+                   help=argparse.SUPPRESS)
     p.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     p.add_argument("--summary-window-s", type=float, default=SUMMARY_WINDOW_S)
     p.add_argument(
@@ -310,6 +344,8 @@ def main() -> int:
         "activity_labels.json supply text + facts.",
     )
     args = p.parse_args()
+    if args.labels is None:
+        args.labels = DEFAULT_LABELS if preset(args.version)["egolife_summarize"] else DEFAULT_LABELS.with_name("activity_labels.json")
 
     if args.public_manifest is not None:
         build_manifest_from_public(
@@ -323,7 +359,7 @@ def main() -> int:
         return 0
 
     audio_manifest = json.loads(args.audio_manifest.read_text())
-    activity_labels = json.loads(args.activity_labels.read_text())
+    activity_labels = json.loads(args.labels.read_text())
     activity_by_uid = activity_labels["sessions"]
 
     print(f"[build] loading translated fragments from {args.translated_root}",

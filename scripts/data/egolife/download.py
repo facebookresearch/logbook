@@ -12,7 +12,7 @@ participants' seven days (A{1..6}_{NAME}/DAY{1..7}/*.mp4, plus
 EgoLifeCap/{DenseCaption,Transcript}/, EgoIT/, EgoLifeQA/).
 
 Xet backend is disabled by default (per project standing rule: it stalls
-on the AWS cluster; use vanilla hf-hub with parallel workers). Resume-able:
+on some clusters; use vanilla hf-hub with parallel workers). Resume-able:
 re-running with the same ``--local-dir`` skips already-downloaded files.
 
 Usage:
@@ -45,7 +45,7 @@ def main() -> int:
                         "Default: everything.")
     args = p.parse_args()
 
-    # Standing rule: HF Xet backend stalls on the AWS Meta cluster. Force off.
+    # HF Xet backend stalls on some clusters. Force off.
     os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
 
     # Import late so the env var takes effect before the client initializes.

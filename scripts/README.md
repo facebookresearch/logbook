@@ -54,9 +54,10 @@ Prereqs: complete the data-prep stages from the top-level README
 machine-local env vars listed in the top-level README's *Storage
 layout* section.
 
-For segmentation-only reproduction, the shipped `manifest.public.json`
-under `datasets/{ego4d,egolife}/` is sufficient — `eval_segmentation.py`
-defaults to it. Description-quality eval (`eval_descriptions.py`) needs
+For segmentation-only reproduction, the shipped public manifests under
+`datasets/{ego4d,egolife}/` are sufficient — `eval_segmentation.py`
+defaults to `manifest.public.json` (Logbook, `--version v1`) or
+`manifest.v2.public.json` (Skimming, `--version v2`). Description-quality eval (`eval_descriptions.py`) needs
 the rehydrated + annotated manifest; see the top-level README's
 *Public manifests* subsection for the `build_manifest.py
 --public-manifest` + `annotate_manifest.py` recipe.
@@ -202,7 +203,7 @@ python scripts/compute_flops_desc_v4.py \
 
 ```bash
 LONG_AUDIO_REPO=$(pwd) jupyter nbconvert --to notebook --execute --inplace \
-  notebooks/paper_summary.ipynb --ExecutePreprocessor.timeout=600
+  notebooks/logbook_summary.ipynb --ExecutePreprocessor.timeout=600
 ```
 
 See `notebooks/README.md` for what each notebook produces.

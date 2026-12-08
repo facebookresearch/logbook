@@ -12,7 +12,7 @@ thinker-only variant is auto-selected by vLLM for text-out generation.
 
 INSTALL:
     See ``$REPO/envs/las-gpu128`` for the working torch 2.11+cu128 / vllm
-    0.21.0 stack on AWS H100 (driver 12.8 cluster).
+    0.21.0 stack on H100 (CUDA 12.8 driver).
 
 PROMPT FORMAT:
     Don't hand-roll. ``AutoProcessor.apply_chat_template`` renders the

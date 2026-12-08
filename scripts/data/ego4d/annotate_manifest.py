@@ -31,6 +31,7 @@ from typing import Any, Iterable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent.parent))
 
+from long_audio.datasets.versions import add_version_arg, preset  # noqa: E402
 from long_audio.eval.description.afg import (
     BM25DemoRetriever,
     afg_messages,
@@ -95,7 +96,7 @@ def _classify_messages(
     scenarios: list[str] | None,
     atus: dict[str, str],
 ) -> list[dict[str, str]]:
-    """Build the chat-format messages list for OLMo-2-SFT classification."""
+    """Build the chat-format messages list for OLMo classification."""
     system = _CLASSIFY_SYSTEM_PROMPT.format(class_block=_format_class_block(atus))
     if scenarios:
         scen_str = ", ".join(scenarios)
@@ -572,7 +573,9 @@ def main() -> int:
     p.add_argument("--manifest", type=Path, default=EGO4D_DIR / "manifest.json")
     p.add_argument("--output", type=Path,
                    default=EGO4D_DIR / "annotated_manifest.json")
-    p.add_argument("--model-id", default="allenai/OLMo-2-1124-7B-SFT")
+    add_version_arg(p)
+    p.add_argument("--model-id", default=None,
+                   help="Annotation model (default: the --version preset; v1 OLMo-2-1124-7B-SFT, v2 OLMo-3-7B-Instruct).")
     p.add_argument("--tensor-parallel-size", type=int, default=8)
     p.add_argument("--gpu-memory-utilization", type=float, default=0.90)
     p.add_argument("--temperature", type=float, default=0.0)
@@ -592,6 +595,7 @@ def main() -> int:
         "CLASSIFY and keep input actions verbatim.",
     )
     args = p.parse_args()
+    args.model_id = args.model_id or preset(args.version)["annotation_model"]
 
     annotate_manifest(
         manifest_path=args.manifest,

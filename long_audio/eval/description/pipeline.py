@@ -98,7 +98,7 @@ def pred_atoms_from_facts(pred_facts_doc: dict) -> list[Atom]:
 
 @dataclass
 class AFGConfig:
-    model_id: str = "allenai/OLMo-2-1124-7B-SFT"
+    model_id: str = "allenai/Olmo-3-7B-Instruct"
     tensor_parallel_size: int = 8
     max_tokens: int = 128
     temperature: float = 0.0
@@ -136,11 +136,13 @@ def run_afg(
         max_tokens=cfg.max_tokens, seed=cfg.seed,
     )
 
-    # OLMo-2-1124-7B-SFT has max_model_len=4096; leave headroom for the
-    # 128-token output. Truncate over-length prompts token-side rather than
-    # dropping, so all descriptions contribute a score. Observed on desc-v4
-    # egolife where one atom's prompt hit 4097 input tokens and crashed the
-    # whole batch (VLLMValidationError).
+    # Hard-cap input tokens at 4096 (minus output + 8-token safety margin).
+    # Olmo-3-7B-Instruct supports a longer native context, but 4096 is
+    # ample for any AFG prompt and keeps the per-call budget assumption
+    # used elsewhere stable. Truncate over-length prompts token-side rather
+    # than dropping, so every description still contributes a score
+    # (observed on desc-v4 egolife where one atom's prompt hit 4097 input
+    # tokens and crashed the whole batch with VLLMValidationError).
     MAX_INPUT_TOKENS = 4096 - cfg.max_tokens - 8  # 8-token safety margin
     prompt_token_ids: list[list[int]] = []
     n_truncated = 0

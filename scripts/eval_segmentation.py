@@ -32,6 +32,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from long_audio.datasets.versions import add_version_arg, preset  # noqa: E402
 from long_audio.eval._json import NumpyEncoder as _NumpyEncoder
 from long_audio.eval.segmentation import (
     aggregate,
@@ -62,6 +63,36 @@ def _run_per_video(args, adapter) -> int:
 
     cfg = adapter.metric_config()
     per_datapoint: list[dict] = []
+    # Pass 1 — scan every uid's summary.json for incomplete inference BEFORE
+    # scoring any of them. Catches silent per-chunk drops (e.g. cuDNN
+    # mha_graph.execute errors in the Qwen3-Omni path) that eval's gap-fill
+    # would otherwise mask as 'pred_missing' noise. Opt out with
+    # --allow-missing-chunks when you deliberately want the gap-filled score.
+    incomplete: list[tuple[str, int, int]] = []
+    for vinfo in index["videos"]:
+        uid = vinfo.get("uid") or vinfo["id"].removeprefix(adapter.id_prefix)
+        summary_path = run_root / uid / "summary.json"
+        if not summary_path.exists():
+            continue
+        summary = json.loads(summary_path.read_text())
+        n_planned = summary.get("n_chunks")
+        n_done = summary.get("n_chunks_completed",
+                             len(summary.get("chunk_files") or []))
+        if n_planned is not None and n_done < n_planned:
+            incomplete.append((uid, n_done, n_planned))
+    if incomplete and not getattr(args, "allow_missing_chunks", False):
+        lines = "\n".join(f"  {u}: {c}/{p} chunks" for u, c, p in incomplete[:20])
+        extra = f"\n  (and {len(incomplete) - 20} more)" if len(incomplete) > 20 else ""
+        raise SystemExit(
+            f"[eval] ABORT — {len(incomplete)} uids under {run_root} have "
+            f"missing chunks (silent inference drops). Re-infer those uids:\n"
+            f"  for each uid listed, rm its summary.json then resubmit the\n"
+            f"  inference sweep (per-uid skip-check re-runs the whole uid).\n"
+            f"Pass --allow-missing-chunks to score the gap-filled timeline\n"
+            f"anyway (not recommended — pred_missing_rate masks the drops).\n"
+            f"Affected uids:\n{lines}{extra}"
+        )
+
     for vinfo in index["videos"]:
         uid = vinfo.get("uid") or vinfo["id"].removeprefix(adapter.id_prefix)
         video = adapter.video_record(manifest, uid)
@@ -239,16 +270,25 @@ def main() -> int:
     )
     parser.add_argument(
         "--manifest", default=None,
-        help="Override the dataset's default manifest path.",
+        help="Override the dataset's default manifest path (default: the shipped public manifest of --version, "
+             "datasets/<dataset>/manifest.public.json for v1 or manifest.v2.public.json for v2).",
     )
+    add_version_arg(parser)
     parser.add_argument(
         "--output", default=None,
         help="ego4d/egolife: where to write eval_segmentation.json "
              "(default: <run_root>/eval_segmentation.json). Ignored for sins.",
     )
+    parser.add_argument(
+        "--allow-missing-chunks", action="store_true", default=False,
+        help="Score the gap-filled timeline even if any uid has n_chunks_completed "
+             "< n_chunks (silent per-chunk inference drops). Default: HARD ABORT.",
+    )
     args = parser.parse_args()
 
     adapter = get_adapter(args.dataset)
+    if args.manifest is None and args.dataset != "sins":
+        args.manifest = str(Path(adapter.default_manifest_path).with_name(preset(args.version)["public_manifest"]))
     if args.dataset == "sins":
         return _run_single_file(args, adapter)
     return _run_per_video(args, adapter)

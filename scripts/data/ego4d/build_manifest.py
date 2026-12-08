@@ -25,19 +25,22 @@ import sys
 from collections import Counter, defaultdict
 
 
-# Universities to keep: the four with > 10 h of audio in the canonical
-# eval-set TEST split (frl 24.6h, iiith 32.2h, kaust 10.4h, minnesota
-# 10.8h). The other six contribute < 10 h test each and inflate per-uni
-# variance on the eval. Restricting here (Stage 3) means Stage 4's OLMo
-# pass doesn't waste inference on slices we'll drop downstream. Override
-# with ``--include-universities a b c`` (or ``all`` to skip the filter).
-INCLUDED_UNIVERSITIES = ("frl_track_1_public", "iiith", "kaust", "minnesota")
+# Universities eligible for the val/test splits: the four with > 10 h of
+# audio in the canonical eval-set TEST split (frl 24.6h, iiith 32.2h,
+# kaust 10.4h, minnesota 10.8h). The other nine universities contribute
+# < 10 h test each and would inflate per-uni variance on the eval, so
+# they are confined to the TRAIN split: _assign_split() returns "train"
+# unconditionally for any video whose video_source is outside this set.
+# Logbook (--version v1) instead drops the non-eval universities at Stage 3;
+# Skimming (--version v2) keeps them in training.
+EVAL_UNIVERSITIES = ("frl_track_1_public", "iiith", "kaust", "minnesota")
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent.parent))
 
+from long_audio.datasets.versions import add_version_arg, preset  # noqa: E402
 from long_audio.utils.paths import to_repo_relative  # noqa: E402
 
 
@@ -284,12 +287,20 @@ def _load_moments(
 
 
 def _assign_split(video_source: str, fb_participant_id: str) -> str:
-    """Deterministic per-participant 60/20/20 split.
+    """Deterministic per-participant split.
 
-    Stateless: a participant's split depends only on (video_source,
-    fb_participant_id), so it survives filter / pipeline changes as long
-    as the participant still survives.
+    Non-eval universities (not in ``EVAL_UNIVERSITIES``) are forced into
+    the "train" split in bulk — their small test-set hour counts would
+    inflate per-uni variance on the eval. For eval-eligible universities
+    the split is a 60/20/20 hash of ``(video_source, fb_participant_id)``,
+    stateless so a participant's assignment survives filter / pipeline
+    changes as long as the participant still survives.
+
+    By keeping the hash key unchanged, val/test membership for the four
+    eval universities is bit-identical between v1 (Logbook) and v2 (Skimming).
     """
+    if video_source not in EVAL_UNIVERSITIES:
+        return "train"
     key = f"{video_source}::{fb_participant_id}".encode()
     bucket = int(hashlib.sha256(key).hexdigest()[:8], 16) % 100
     if bucket < 60:
@@ -313,7 +324,7 @@ def build_manifest(
     audio_root: Path,
     output_path: Path,
     sample_rate: int = 16000,
-    included_universities: tuple[str, ...] | None = INCLUDED_UNIVERSITIES,
+    included_universities: tuple[str, ...] | None = None,
 ) -> dict:
     """Run Stage 3 end-to-end. Writes manifest.json + prints summary log."""
     ego4d = json.loads(Path(ego4d_json_path).read_text())
@@ -343,8 +354,11 @@ def build_manifest(
     for v in ego4d["videos"]:
         uid = v["video_uid"]
 
-        # 0. university filter (cheap; runs first so OLMo never sees slices
-        #    from universities we'll drop downstream)
+        # 0. optional explicit university filter (left as an escape hatch
+        #    for debugging / per-uni ablations via the --include-universities
+        #    CLI flag, whose default follows --version: v1 (Logbook) keeps only
+        #    the eval universities; v2 (Skimming) passes None (no drop) and
+        #    routes non-eval unis to training via _assign_split.
         if included is not None and v.get("video_source") not in included:
             _drop(uid, "video_source_not_included")
             continue
@@ -409,8 +423,8 @@ def build_manifest(
             continue
 
         # Cross-pass intersection: timeline lives where BOTH passes cover.
-        t_start_post_shift = max(pass1[0]["start_sec"], pass2[0]["start_sec"])
-        t_end_post_shift = min(pass1[-1]["end_sec"], pass2[-1]["end_sec"])
+        t_start_post_shift = max(pass1[0]["start"], pass2[0]["start"])
+        t_end_post_shift = min(pass1[-1]["end"], pass2[-1]["end"])
         if t_end_post_shift - t_start_post_shift <= 0:
             _drop(uid, "cross_pass_intersection_empty")
             continue
@@ -421,8 +435,8 @@ def build_manifest(
         def _reframe(slices: list[dict]) -> list[dict]:
             out: list[dict] = []
             for s in slices:
-                st = s["start_sec"] - t_start_post_shift
-                en = s["end_sec"] - t_start_post_shift
+                st = s["start"] - t_start_post_shift
+                en = s["end"] - t_start_post_shift
                 if en <= 0 or st >= (t_end_post_shift - t_start_post_shift):
                     continue
                 st = max(0.0, st)
@@ -431,8 +445,8 @@ def build_manifest(
                     continue
                 out.append(
                     {
-                        "start_sec": st,
-                        "end_sec": en,
+                        "start": st,
+                        "end": en,
                         "raw_summary": s["raw_summary"],
                         "annotation_uid": s["annotation_uid"],
                     }
@@ -466,14 +480,14 @@ def build_manifest(
             )
             duration = audio_avail_s
             pass1_reframed = [
-                {**s, "end_sec": min(s["end_sec"], duration)}
+                {**s, "end": min(s["end"], duration)}
                 for s in pass1_reframed
-                if s["start_sec"] < duration
+                if s["start"] < duration
             ]
             pass2_reframed = [
-                {**s, "end_sec": min(s["end_sec"], duration)}
+                {**s, "end": min(s["end"], duration)}
                 for s in pass2_reframed
-                if s["start_sec"] < duration
+                if s["start"] < duration
             ]
             if len(pass1_reframed) < 2 or len(pass2_reframed) < 2:
                 _drop(uid, "post_clip_too_few_slices")
@@ -804,11 +818,12 @@ def main() -> int:
     p.add_argument(
         "--include-universities",
         nargs="+",
-        default=list(INCLUDED_UNIVERSITIES),
-        help=f"Only keep videos with video_source in this list. Pass "
-        f"`--include-universities all` to disable the filter. "
-        f"Default: {list(INCLUDED_UNIVERSITIES)}",
+        default=None,
+        help="Only keep videos with video_source in this list (`all` = no drop). Default from --version: v1 keeps "
+        f"only the eval universities {list(EVAL_UNIVERSITIES)}; v2 keeps all, and non-eval universities flow into "
+        "training via _assign_split.",
     )
+    add_version_arg(p)
     p.add_argument(
         "--public-manifest",
         type=Path,
@@ -832,6 +847,9 @@ def main() -> int:
         )
         return 0
 
+    if args.include_universities is None:
+        drop = preset(args.version)["ego4d_drop_non_eval_universities"]
+        args.include_universities = list(EVAL_UNIVERSITIES) if drop else ["all"]
     if args.include_universities == ["all"]:
         included = None
     else:

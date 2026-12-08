@@ -32,6 +32,7 @@ from long_audio.eval.description.datasets.ego4d import (
 from long_audio.eval.description.nli import BartMNLI
 from long_audio.eval.description.pipeline import evaluate_human_baseline
 from long_audio.eval.description.self_consistency import (
+    DEFAULT_ENTAIL_THRESHOLD,
     evaluate_self_consistency_uid,
     micro_percents,
 )
@@ -122,7 +123,7 @@ def compute_segmentation_human_baseline(
 def compute_description_human_baseline(
     *, manifest_path: Path, out_dir: Path,
     max_uids: int | None = None, nli_batch_size: int = 64,
-    sc_entail_threshold: float = 0.9, skip_self_consistency: bool = False,
+    sc_entail_threshold: float = DEFAULT_ENTAIL_THRESHOLD, skip_self_consistency: bool = False,
 ) -> dict:
     """Compute description HB (needs BART-MNLI on GPU). Writes ``description.json``."""
     adapter = Ego4DDescAdapter()
@@ -233,7 +234,8 @@ def main():
     p.add_argument("--max-uids", type=int, default=None,
                    help="Cap uids (smoke).")
     p.add_argument("--nli-batch-size", type=int, default=64)
-    p.add_argument("--sc-entail-threshold", type=float, default=0.9)
+    p.add_argument("--sc-entail-threshold", type=float, default=DEFAULT_ENTAIL_THRESHOLD,
+                   help="Entail-prob threshold for redundancy; same default (0.5) as scripts/eval_descriptions.py.")
     args = p.parse_args()
 
     seg_adapter = get_adapter(args.dataset)

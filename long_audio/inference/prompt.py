@@ -246,7 +246,6 @@ def render_prompt(
 
 def _render_description_lines(
     descriptions: list[dict],
-    time_unit: TimeUnit,
     chunk_start_s: float,
 ) -> str:
     """Format Stage-A captions as [MM:SS-MM:SS] lines relative to the chunk.
@@ -255,15 +254,20 @@ def _render_description_lines(
     absolute coords); subtract ``chunk_start_s`` so the timestamps in the
     prompt are chunk-relative — matching the timestamp convention the
     segmentation model is asked to emit.
+
+    Input timestamps are always rendered at second-level (MM:SS) precision,
+    independent of the caller's ``time_unit`` — captioners fire at ~10 s
+    cadence, so bucketing their timestamps to minute boundaries collapses
+    6 captions per minute to indistinguishable ``[0-0]`` labels. The LLM's
+    *output* segmentation granularity is controlled separately by
+    ``time_unit`` on the output schema; the input descriptions always
+    carry the second-precision timestamps the captioner emitted.
     """
     lines = []
     for d in descriptions:
         rel_start = float(d["start_s"]) - chunk_start_s
         rel_end = float(d["end_s"]) - chunk_start_s
-        if time_unit == "second":
-            t = f"[{_fmt_mmss(rel_start)}-{_fmt_mmss(rel_end)}]"
-        else:
-            t = f"[{int(rel_start // 60)}-{int(rel_end // 60)}]"
+        t = f"[{_fmt_mmss(rel_start)}-{_fmt_mmss(rel_end)}]"
         lines.append(f"{t} {d['description'].strip()}")
     return "\n".join(lines)
 
@@ -291,8 +295,11 @@ def render_prompt_from_descriptions(
     cd_s, cd_min = _chunk_durations(chunk)
     prev_block = _render_prev_block(prev_label) if context_mode == "prev" else ""
     label_block = "\n\n# " + render_label_block(labels, label_hints)
-    desc_block = "\n\n# Audio descriptions\n" + _render_description_lines(
-        descriptions, time_unit, chunk.chunk_start_wallclock_s
+    # Header stays neutral so audio-only and audio+visual cascade runs use
+    # the same prompt skeleton; the caller merges whichever caption streams
+    # it has into `descriptions` and the LLM treats them uniformly.
+    desc_block = "\n\n# Captions\n" + _render_description_lines(
+        descriptions, chunk.chunk_start_wallclock_s
     )
 
     if time_unit == "second":

@@ -87,6 +87,7 @@ def run_cascade_segmentation(
     dataset_name: str = "dataset",
     t0_iso: str = "1970-01-01T00:00:00Z",
     with_description: bool = False,
+    visual_descriptions: list[dict] | None = None,
 ) -> RunSummary:
     """Run Stage-B segmentation over a JSONL of Stage-A descriptions.
 
@@ -103,6 +104,13 @@ def run_cascade_segmentation(
         audio_path / audio_duration_s: passed through to the run summary
             for parity with chunk_runner output (eval scripts read
             ``audio_duration_s`` to set the timeline length).
+        visual_descriptions: optional pre-filtered per-uid visual-Stage-A
+            captions in the same ``{start_s, end_s, description}`` shape
+            as the audio ones. If provided, merged into the audio stream
+            sorted by ``start_s`` before windowing — the Stage-B prompt
+            then shows ONE unified ``# Captions`` block (no audio/visual
+            tag) so the text LLM treats both streams uniformly.
+            Produced via ``describe.load_visual_descriptions(path)[uid]``.
 
     Returns the ``RunSummary``.
     """
@@ -112,6 +120,14 @@ def run_cascade_segmentation(
     descriptions = load_descriptions(descriptions_path)
     if not descriptions:
         raise ValueError(f"No descriptions found in {descriptions_path}")
+    if visual_descriptions:
+        # Interleave temporally. Both streams carry absolute wall-clock
+        # seconds; merge sorted by start_s so the windower + prompt see
+        # one chronological list.
+        descriptions = sorted(
+            [*descriptions, *visual_descriptions],
+            key=lambda d: (float(d["start_s"]), float(d["end_s"])),
+        )
 
     text_model.load()
     if decoder == "structured" and not text_model.supports_structured():

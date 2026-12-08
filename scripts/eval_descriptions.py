@@ -26,6 +26,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
+from long_audio.datasets.versions import add_version_arg, preset  # noqa: E402
 from long_audio.eval.description import (
     AFGConfig,
     BartMNLI,
@@ -412,7 +413,9 @@ def _add_eval_args(sub):
     sub.add_argument("--output-root", required=True)
     sub.add_argument("--uids", nargs="+", default=None,
                      help="restrict to a subset (debug); default = all test-split uids from --manifest")
-    sub.add_argument("--afg-model-id", default="allenai/OLMo-2-1124-7B-SFT")
+    add_version_arg(sub)
+    sub.add_argument("--afg-model-id", default=None,
+                     help="Atomic-fact model (default: the --version preset; v1 OLMo-2-1124-7B-SFT, v2 OLMo-3-7B-Instruct).")
     sub.add_argument("--afg-tp", type=int, default=8)
     sub.add_argument("--afg-max-tokens", type=int, default=128)
     sub.add_argument("--afg-seed", type=int, default=42)
@@ -434,6 +437,7 @@ def main() -> int:
     _add_eval_args(p_eval)
     args = parser.parse_args()
     if args.cmd == "eval":
+        args.afg_model_id = args.afg_model_id or preset(args.version)["fact_model"]
         return cmd_eval(args)
     return 1
 

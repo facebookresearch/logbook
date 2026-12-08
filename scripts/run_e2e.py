@@ -214,6 +214,62 @@ def _load_dataset(args):
     raise ValueError(f"Unknown dataset {args.dataset!r}")
 
 
+def _run_inference_with_retry(
+    *, item, out_dir: Path, dcfg: dict, adapter, args, max_retries: int = 3,
+):
+    """Call ``run_inference`` with retry-on-transient-error semantics.
+
+    Mirrors ``run_cascade.py:_run_one_with_retry`` so one 429 / 5xx /
+    ``httpx.ReadTimeout`` from an external API (Gemini meta, OpenAI, Luna)
+    does not kill the whole cell. Caller decides what to record on DROP.
+
+    Returns the ``InferenceSummary`` on success, or ``None`` on DROP
+    (all retries exhausted).
+
+    Exception taxonomy:
+      * ``KeyboardInterrupt`` / ``SystemExit`` -> propagate.
+      * everything else -> retry up to ``max_retries`` with exponential
+        backoff (60s, 120s, 240s), capped at 300s per sleep. Then DROP.
+    """
+    for attempt in range(1, max_retries + 1):
+        try:
+            return run_inference(
+                item.audio_path, adapter, out_dir, dcfg["labels"],
+                label_hints=dcfg["label_hints"],
+                chunk_minutes=args.chunk_min,
+                decoder=args.decoder,
+                max_chunks=args.max_chunks if args.smoke else None,
+                max_new_tokens=args.max_new_tokens,
+                temperature=args.temperature,
+                prompt_mode=args.prompt_mode,
+                context_mode=args.context,
+                time_unit=args.time_unit,
+                dataset_name=dcfg["dataset_name"],
+                t0_iso=dcfg["t0_iso"],
+                audio_offset_s=item.audio_offset_s,
+                audio_window_s=item.duration,
+                with_description=args.emit_description,
+            )
+        except (KeyboardInterrupt, SystemExit):
+            raise
+        except Exception as e:  # noqa: BLE001 broad catch for transient API / network errors
+            wait = min(60 * (2 ** (attempt - 1)), 300)
+            print(
+                f"[run_e2e] WARN uid={item.id} attempt {attempt}/{max_retries} "
+                f"failed: {type(e).__name__}: {e}",
+                flush=True,
+            )
+            if attempt < max_retries:
+                print(f"[run_e2e]   retrying in {wait}s", flush=True)
+                time.sleep(wait)
+    print(
+        f"[run_e2e] DROP uid={item.id} after {max_retries} attempts. "
+        f"Cell continues with remaining uids.",
+        flush=True,
+    )
+    return None
+
+
 def _run(args, adapter, dcfg, utc) -> int:
     """Single inference loop over ``dataset.iter_items()``.
 
@@ -239,6 +295,7 @@ def _run(args, adapter, dcfg, utc) -> int:
           f"run dir: {run_model_dir}", flush=True)
 
     summaries: list[dict] = []
+    dropped_uids: list[str] = []
     for idx, item in enumerate(items):
         out_dir = run_model_dir / item.subdir
         out_dir.mkdir(parents=True, exist_ok=True)
@@ -263,23 +320,21 @@ def _run(args, adapter, dcfg, utc) -> int:
         if n_items > 1:
             print(f"[run_e2e] ({idx+1}/{n_items}) {item.id} "
                   f"duration={item.duration:.0f}s", flush=True)
-        summary = run_inference(
-            item.audio_path, adapter, out_dir, dcfg["labels"],
-            label_hints=dcfg["label_hints"],
-            chunk_minutes=args.chunk_min,
-            decoder=args.decoder,
-            max_chunks=args.max_chunks if args.smoke else None,
-            max_new_tokens=args.max_new_tokens,
-            temperature=args.temperature,
-            prompt_mode=args.prompt_mode,
-            context_mode=args.context,
-            time_unit=args.time_unit,
-            dataset_name=dcfg["dataset_name"],
-            t0_iso=dcfg["t0_iso"],
-            audio_offset_s=item.audio_offset_s,
-            audio_window_s=item.duration,
-            with_description=args.emit_description,
+        summary = _run_inference_with_retry(
+            item=item, out_dir=out_dir, dcfg=dcfg, adapter=adapter, args=args,
         )
+        if summary is None:
+            # DROP: all retries exhausted on a transient error. Record as a
+            # dropped row and move on — mirrors run_cascade.py's per-uid
+            # try/except pattern so one 429 can't kill the whole cell.
+            dropped_uids.append(item.id)
+            summaries.append({
+                "id": item.id,
+                "duration": item.duration,
+                "dropped": True,
+                "summary_path": None,
+            })
+            continue
         summaries.append({
             "id": item.id,
             "duration": item.duration,
@@ -308,6 +363,8 @@ def _run(args, adapter, dcfg, utc) -> int:
         "model": model_label,
         "dataset": args.dataset,
         "n_videos": n_items,
+        "n_dropped": len(dropped_uids),
+        "dropped_uids": dropped_uids,
         "videos": summaries,
     }
     # Record the exact FT checkpoint so the evaluated model is unambiguous.
@@ -315,9 +372,14 @@ def _run(args, adapter, dcfg, utc) -> int:
         index_payload["adapter_dir"] = args.adapter_dir
         index_payload["base_model_id"] = args.model_id or "Qwen/Qwen3-Omni-30B-A3B-Instruct"
     index_path.write_text(json.dumps(index_payload, indent=2))
-    total_wall = sum(s["wall_s"] for s in summaries)
-    total_audio = sum(s["duration"] for s in summaries)
-    print(f"[run_e2e] DONE. {n_items} items, "
+    # Dropped-uid rows (from _run_inference_with_retry exhaustion) have no
+    # 'wall_s' / 'duration' timing data — skip them in the aggregate.
+    live = [s for s in summaries if not s.get("dropped")]
+    total_wall = sum(s.get("wall_s") or 0.0 for s in live)
+    total_audio = sum(s.get("duration") or 0.0 for s in live)
+    n_dropped = len(summaries) - len(live)
+    drop_suffix = f" ({n_dropped} dropped)" if n_dropped else ""
+    print(f"[run_e2e] DONE. {n_items} items{drop_suffix}, "
           f"audio={total_audio:.0f}s, wall={total_wall:.1f}s, "
           f"aggregate RT factor {total_audio/max(total_wall,1e-6):.1f}x. "
           f"Index: {index_path}", flush=True)

@@ -177,14 +177,24 @@ class TestAssignSplit(unittest.TestCase):
     def test_deterministic(self):
         # Same input → same split, every run.
         for _ in range(5):
-            self.assertEqual(_assign_split("cmu", "pid_42"),
-                             _assign_split("cmu", "pid_42"))
+            self.assertEqual(_assign_split("iiith", "pid_42"),
+                             _assign_split("iiith", "pid_42"))
+
+    def test_non_eval_source_forced_to_train(self):
+        # v1 invariant (logbook 2026-10-13): any source outside
+        # EVAL_UNIVERSITIES short-circuits to "train" without hashing, so
+        # val/test membership for the four eval universities stays
+        # bit-identical between v1 (Logbook) and v2 (Skimming).
+        for src in ("cmu", "unict", "nus", "indiana"):
+            for i in range(50):
+                self.assertEqual(_assign_split(src, f"pid_{i}"), "train")
 
     def test_buckets_in_60_20_20(self):
-        # Distribution check: across many synthetic participants in one
-        # source, expect roughly 60/20/20.
+        # Distribution check: across many synthetic participants in ONE
+        # eval university, expect roughly 60/20/20 (non-eval sources are
+        # forced to train — see test_non_eval_source_forced_to_train).
         from collections import Counter
-        c = Counter(_assign_split("cmu", f"pid_{i}") for i in range(10000))
+        c = Counter(_assign_split("iiith", f"pid_{i}") for i in range(10000))
         self.assertEqual(c["train"] + c["val"] + c["test"], 10000)
         # Loose bounds — sha256 should be uniform.
         self.assertGreater(c["train"], 5500)
@@ -195,11 +205,13 @@ class TestAssignSplit(unittest.TestCase):
         self.assertLess(c["test"], 2500)
 
     def test_different_sources_get_independent_splits(self):
-        # Same pid, different sources can land in different splits.
-        # (Not guaranteed for every pid, but the hash includes the source.)
+        # Same pid, different EVAL universities can land in different
+        # splits because the hash key includes the source. (Non-eval
+        # sources all collapse to "train" and are covered by a separate
+        # invariant test above.)
         n_diff = sum(
             1 for i in range(100)
-            if _assign_split("cmu", f"pid_{i}") != _assign_split("unict", f"pid_{i}")
+            if _assign_split("iiith", f"pid_{i}") != _assign_split("kaust", f"pid_{i}")
         )
         # At least some should differ; if 0, the hash isn't using source.
         self.assertGreater(n_diff, 20)

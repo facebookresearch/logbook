@@ -151,8 +151,11 @@ class TestStage2SFTDataset(unittest.TestCase):
             with_description=True,
         )
         self.assertEqual(ex.prompt, expected)
-        self.assertIn("# Audio descriptions", ex.prompt)
-        self.assertIn("[0-0] caption 0", ex.prompt)
+        self.assertIn("# Captions", ex.prompt)
+        # Input timestamps now render at second-level (MM:SS) regardless of
+        # time_unit="minute" — the LLM gets per-10s caption anchors but still
+        # emits whole-minute segments per the output schema.
+        self.assertIn("[00:00-00:10] caption 0", ex.prompt)
 
     def test_without_description_flag(self):
         ex = self._ds(with_description=False)[0]

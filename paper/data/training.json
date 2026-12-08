@@ -1,0 +1,187 @@
+{
+ "hyperparameters": [
+  {
+   "system": "Casc. Gemma 4",
+   "skim model": "text",
+   "stage": "regression",
+   "lambda": 2.4797335826475764,
+   "tau": null,
+   "epochs": "12",
+   "patience": "4",
+   "batch_windows": "8",
+   "lr_encoder": "None",
+   "lr_head": "0.0001"
+  },
+  {
+   "system": "Casc. Gemma 4",
+   "skim model": "text",
+   "stage": "RL",
+   "lambda": 2.4797335826475764,
+   "tau": 0.10755177740100123,
+   "steps": "180",
+   "windows_per_step": "8",
+   "k": "12",
+   "lr_encoder": "1e-05",
+   "lr_head": "1e-05",
+   "kl_beta": "0.1",
+   "target_topb_mass": "0.4",
+   "eval_every": "20",
+   "val_check_windows": "100",
+   "budgets": "[1, 2, 4, 8]"
+  },
+  {
+   "system": "Casc. Gemma 4",
+   "skim model": "contextual",
+   "stage": "regression",
+   "lambda": 2.4797335826475764,
+   "tau": null,
+   "epochs": "12",
+   "patience": "4",
+   "batch_windows": "8",
+   "lr_encoder": "None",
+   "lr_head": "0.0001"
+  },
+  {
+   "system": "Casc. Gemma 4",
+   "skim model": "contextual",
+   "stage": "RL",
+   "lambda": 2.4797335826475764,
+   "tau": 0.10132009500453289,
+   "steps": "180",
+   "windows_per_step": "8",
+   "k": "12",
+   "lr_encoder": "1e-05",
+   "lr_head": "1e-05",
+   "kl_beta": "0.1",
+   "target_topb_mass": "0.4",
+   "eval_every": "20",
+   "val_check_windows": "100",
+   "budgets": "[1, 2, 4, 8]"
+  },
+  {
+   "system": "Casc. Gemma 4",
+   "skim model": "clip-wise",
+   "stage": "regression",
+   "lambda": 2.4797335826475764,
+   "tau": null,
+   "epochs": "12",
+   "patience": "4",
+   "batch_windows": "8",
+   "lr_encoder": "None",
+   "lr_head": "0.0001"
+  },
+  {
+   "system": "Casc. Gemma 4",
+   "skim model": "clip-wise",
+   "stage": "RL",
+   "lambda": 2.4797335826475764,
+   "tau": 0.13638388376650185,
+   "steps": "180",
+   "windows_per_step": "8",
+   "k": "12",
+   "lr_encoder": "1e-05",
+   "lr_head": "1e-05",
+   "kl_beta": "0.1",
+   "target_topb_mass": "0.4",
+   "eval_every": "20",
+   "val_check_windows": "100",
+   "budgets": "[1, 2, 4, 8]"
+  },
+  {
+   "system": "E2E Qwen 3-o",
+   "skim model": "contextual",
+   "stage": "regression",
+   "lambda": 2.336429499091585,
+   "tau": null,
+   "epochs": "12",
+   "patience": "4",
+   "batch_windows": "8",
+   "lr_encoder": "None",
+   "lr_head": "0.0001"
+  },
+  {
+   "system": "E2E Qwen 3-o",
+   "skim model": "contextual",
+   "stage": "RL",
+   "lambda": 2.336429499091585,
+   "tau": 0.07456433071800556,
+   "steps": "180",
+   "windows_per_step": "8",
+   "k": "12",
+   "lr_encoder": "1e-05",
+   "lr_head": "1e-05",
+   "kl_beta": "0.1",
+   "target_topb_mass": "0.4",
+   "eval_every": "20",
+   "val_check_windows": "100",
+   "budgets": "[1, 2, 4, 8]"
+  },
+  {
+   "system": "E2E Qwen 3-o",
+   "skim model": "clip-wise",
+   "stage": "regression",
+   "lambda": 2.336429499091585,
+   "tau": null,
+   "epochs": "12",
+   "patience": "4",
+   "batch_windows": "8",
+   "lr_encoder": "None",
+   "lr_head": "0.0001"
+  },
+  {
+   "system": "E2E Qwen 3-o",
+   "skim model": "clip-wise",
+   "stage": "RL",
+   "lambda": 2.336429499091585,
+   "tau": 0.06188538500644944,
+   "steps": "180",
+   "windows_per_step": "8",
+   "k": "12",
+   "lr_encoder": "1e-05",
+   "lr_head": "1e-05",
+   "kl_beta": "0.1",
+   "target_topb_mass": "0.4",
+   "eval_every": "20",
+   "val_check_windows": "100",
+   "budgets": "[1, 2, 4, 8]"
+  }
+ ],
+ "regression_ablation": [
+  {
+   "system": "Casc. Gemma 4",
+   "variant": "default",
+   "best_epoch": 11,
+   "val_spearman": 0.1294201031550598
+  },
+  {
+   "system": "E2E Qwen 3-o",
+   "variant": "default",
+   "best_epoch": 4,
+   "val_spearman": 0.1620775665884627
+  },
+  {
+   "system": "Casc. Gemma 4",
+   "variant": "w/o length weighting",
+   "best_epoch": 11,
+   "val_spearman": 0.12958019661308318
+  },
+  {
+   "system": "Casc. Gemma 4",
+   "variant": "plain MSE",
+   "best_epoch": 7,
+   "val_spearman": 0.1132349569432055
+  },
+  {
+   "system": "E2E Qwen 3-o",
+   "variant": "w/o length weighting",
+   "best_epoch": 3,
+   "val_spearman": 0.17495465396042198
+  },
+  {
+   "system": "E2E Qwen 3-o",
+   "variant": "plain MSE",
+   "best_epoch": 6,
+   "val_spearman": 0.13458649590227062
+  }
+ ]
+}

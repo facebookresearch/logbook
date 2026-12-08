@@ -245,3 +245,62 @@ def load_descriptions(jsonl_path: Path | str) -> list[dict]:
         if line:
             out.append(json.loads(line))
     return out
+
+
+def load_visual_descriptions(
+    captions_path: Path | str,
+    *,
+    stride_s: float | None = None,
+) -> dict[str, list[dict]]:
+    """Read a vision-Stage-A ``captions.jsonl`` into ``{uid: [desc_dict, ...]}``.
+
+    The vision table has one row per ``(uid, frame_idx)`` with schema
+    ``{uid, frame_idx, t_s, caption, clip_filename, clip_t_s, gap}``.
+    This helper reshapes each row into the shape the cascade Stage-B
+    prompt expects — ``{start_s, end_s, description}`` — so the audio
+    and visual streams can be merged and rendered with the same line
+    format (``[MM:SS-MM:SS] <caption>``). gap rows and empty captions
+    are dropped.
+
+    ``stride_s``: time between consecutive visual samples. If omitted,
+    it is read from the sibling ``meta.json`` (``stride_s`` field).
+    Window per visual sample: ``[t_s, t_s + stride_s)``.
+    """
+    captions_path = Path(captions_path)
+    if stride_s is None:
+        meta_path = captions_path.parent / "meta.json"
+        if not meta_path.exists():
+            raise ValueError(
+                f"stride_s not provided and no meta.json next to {captions_path}"
+            )
+        meta = json.loads(meta_path.read_text())
+        stride_s = float(meta["stride_s"])
+    by_uid: dict[str, list[dict]] = {}
+    for line in captions_path.read_text().splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        row = json.loads(line)
+        if row.get("gap"):
+            continue
+        cap = (row.get("caption") or "").strip()
+        if not cap:
+            continue
+        t = float(row["t_s"])
+        d = {
+            "start_s": t,
+            "end_s": t + stride_s,
+            "description": cap,
+        }
+        # Preserve the optional clip-pointer fields (egolife only — multi-clip
+        # per session). The e2e_viz egolife frame extractor needs these to
+        # open the right clip at the right in-clip time; ego4d rows don't
+        # have them. Backward-compatible: cascade's --visual-descriptions-path
+        # reader only touches start_s/end_s/description.
+        for k in ("clip_filename", "clip_t_s"):
+            if k in row:
+                d[k] = row[k]
+        by_uid.setdefault(row["uid"], []).append(d)
+    for uid in by_uid:
+        by_uid[uid].sort(key=lambda d: d["start_s"])
+    return by_uid

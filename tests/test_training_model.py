@@ -208,7 +208,7 @@ class LoraConfigTests(unittest.TestCase):
     def test_lora_config_uses_explicit_list_and_modules_to_save(self):
         names = select_lora_target_names(_FakeThinker())
         cfg = build_lora_config(LoraSettings(r=8, alpha=16, dropout=0.0), names)
-        self.assertEqual(list(cfg.target_modules), names)
+        self.assertEqual(sorted(cfg.target_modules), sorted(names))  # peft stores a set
         self.assertEqual(list(cfg.modules_to_save), PROJECTOR_MODULE_NAMES)
         self.assertEqual(cfg.r, 8)
         self.assertEqual(cfg.lora_alpha, 16)

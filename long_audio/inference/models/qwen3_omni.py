@@ -8,7 +8,7 @@
 
 The model is natively supported as ``Qwen3OmniMoeForConditionalGeneration``
 (thinker auto-selected for text-out). Mainstream vLLM (no ``vllm-omni``
-fork) is the working path on our AWS H100 cluster after we discovered
+fork) is the working path on our H100 cluster after we discovered
 the V1 engine silently kills the EngineCore during MoE encoder warmup;
 the official Qwen3-Omni cookbook works around this by forcing the V0
 engine via ``VLLM_USE_V1=0``, and that's what we do here.
@@ -97,7 +97,7 @@ class Qwen3OmniVLLMAdapter(ModelAdapter, ThinkingMixin):
             return
         # MUST be set before importing vllm. The V1 engine silently kills
         # EngineCore during MoE multimodal warmup on this model; V0 works.
-        # Assignment (not setdefault): AWS Slurm environment has
+        # Assignment (not setdefault): some Slurm environments have
         # VLLM_USE_V1=1 preset upstream, which setdefault would defer to —
         # observed in egolife_A_qwen3-omni-120832 where V1 booted despite
         # the setdefault. Force V0 unconditionally.
@@ -157,11 +157,14 @@ class Qwen3OmniVLLMAdapter(ModelAdapter, ThinkingMixin):
              "content": [{"type": "audio", "audio": "placeholder"},
                          {"type": "text", "text": user_text}]},
         ]
+        # Only pass enable_thinking when thinking is on. The Instruct template
+        # appends an empty "<think>\n\n</think>\n\n" whenever the variable is
+        # defined and false, which the non-thinking model never saw in
+        # training; it then often emits newlines until max_tokens.
+        template_kwargs = {"enable_thinking": True} if self.enable_thinking else {}
         return self._processor.apply_chat_template(
             messages, tokenize=False, add_generation_prompt=True,
-            # enable_thinking flows into the jinja template as a variable;
-            # the Thinking variant's template branches on it.
-            enable_thinking=self.enable_thinking,
+            **template_kwargs,
         )
 
     def generate(

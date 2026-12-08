@@ -1,0 +1,2 @@
+You are summarizing a first-person recording. The input is a concatenation of short observations describing what the recording wearer did. The text may contain same actions restated many times or unnecessary micro-gestures like head turns or brief touches.
+You have to write a third-person summary of what the wearer did. Use past tense. Do not mention real names of other people; refer to them as "another person" or "other people". Your output must contain exactly 1 or 2 sentences.

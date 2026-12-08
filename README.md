@@ -1,5 +1,18 @@
 # Logbook: Extremely Long-form Audio Event Understanding
 
+This repository implements two papers:
+
+- **Logbook: Extremely Long-form Audio Event Understanding** ([arXiv:2610.07338](http://arxiv.org/abs/2610.07338)).
+  Kwanghee Choi, Suwon Shon, Dmitriy Serdyuk, Guitang Lan, Chao-Wei Huang, Mohammad Sadegh Rasooli,
+  Sangeeta Srivastava, Zhaojiang Lin, Saurabh Adya, Ming Sun.
+- **Skimming for Extremely Long-form Audio**.
+  Kwanghee Choi, Suwon Shon, Chao-Wei Huang, Mohammad Sadegh Rasooli, Sangeeta Srivastava, Saurabh Adya,
+  David Harwath, Ming Sun.
+
+The two papers use slightly different data preparation; see [Dataset versions](#dataset-versions) (`v1` = Logbook,
+`v2` = Skimming). Reproduction of the skimming experiments is described in
+[Reproducing audio skimming experiments](#reproducing-audio-skimming-experiments).
+
 Slices each recording into fixed-minute chunks, prompts a model with a structured-output JSON
 schema over a small activity-label vocabulary, stitches per-chunk
 predictions at eval time.
@@ -140,6 +153,22 @@ notebook produces.
 
 ## Datasets
 
+### Dataset versions
+
+The repo reproduces both releases. Every data-prep and evaluation script whose behaviour differs between them takes
+`--version {v1,v2}` (default `v1`); the presets live in `long_audio/datasets/versions.py`, and individual flags still
+override them. The one-shot wrappers `scripts/data/{ego4d,egolife}/run_pipeline.sh --version v1|v2` chain all stages.
+
+| setting | `v1` — Logbook | `v2` — Skimming |
+|---|---|---|
+| annotation / atomic-fact model | OLMo-2-1124-7B-SFT | OLMo-3-7B-Instruct |
+| Ego4D non-eval universities | dropped | kept in the train split |
+| EgoLife CLEAN prompt | keeps people's names | replaces them with "another person" |
+| EgoLife AFG max tokens | 128 | 768 |
+| EgoLife Stage 5 (summarize) | skipped | run |
+| shipped public manifests | `datasets/<ds>/manifest.public.json` | `datasets/<ds>/manifest.v2.public.json` |
+| model output timestamps | whole minutes (`--time-unit minute`) | seconds (`--time-unit second`) |
+
 ### SINS
 
 Build a single wall-clock-aligned `mono.flac` + `manifest.json` from a
@@ -195,14 +224,15 @@ python scripts/data/ego4d/extract_audio.py
 
 # Stage 3 — apply filters, compute cross-pass coverage intersection,
 #          assign per-participant deterministic train/val/test splits
-python scripts/data/ego4d/build_manifest.py
+python scripts/data/ego4d/build_manifest.py --version v1      # v2: keeps non-eval universities in train
 
 # Stage 4 — OLMo 3-stage enrichment per uid+pass+slice (clean → AFG →
 #          classify). Writes annotated_manifest.json. GPU-bound.
-python scripts/data/ego4d/annotate_manifest.py \
-    --model-id /path/to/OLMo-2-1124-7B-SFT \
-    --tensor-parallel-size 8
+python scripts/data/ego4d/annotate_manifest.py --version v1 \
+    --tensor-parallel-size 8                                  # v1: OLMo-2-1124-7B-SFT, v2: OLMo-3-7B-Instruct
 ```
+
+Or all stages after the download: `bash scripts/data/ego4d/run_pipeline.sh --version v1` (or `v2`).
 
 The OLMo classifier targets the 6-class ATUS taxonomy
 (`long_audio/datasets/ego4d/atus.json`):
@@ -237,25 +267,28 @@ manifest-local `[0, duration]` coordinates. Inference + eval read
 audio as
 `soundfile.read(audio_path, start=int(audio_offset_s * sr), frames=int(duration * sr))`.
 
-**Train/val/test splits** are baked into each per-uid record at Stage 3
-via `sha256("{video_source}::{fb_participant_id}")[:8] % 100` → 0–59
-train, 60–79 val, 80–99 test. Deterministic + stateless: a
-participant's split survives filter changes as long as the participant
-still survives. Filter by split via `Ego4DDataset(..., split="train")`.
-
-**University filter**: Stage 3 restricts to four universities with
-enough test-split audio for the paper's evaluation
-(`frl_track_1_public`, `iiith`, `kaust`, `minnesota`); see
-`scripts/data/ego4d/build_manifest.py:INCLUDED_UNIVERSITIES`.
+**Train/val/test splits** are baked into each per-uid record at Stage 3.
+Videos from the four eval-eligible universities
+(`frl_track_1_public`, `iiith`, `kaust`, `minnesota` — see
+`EVAL_UNIVERSITIES` in `scripts/data/ego4d/build_manifest.py`) go
+through a deterministic 60/20/20 hash on
+`sha256("{video_source}::{fb_participant_id}")[:8] % 100` → 0–59 train,
+60–79 val, 80–99 test. Logbook (`--version v1`) drops the videos of the
+other nine universities; Skimming (`--version v2`) assigns them to
+**train** unconditionally — their small test-split hour counts would
+inflate per-uni variance on the eval, but there's no reason to waste the
+training signal. The hash key is the same in both versions, so val/test
+membership for eval-eligible universities is bit-identical. Filter by split via
+`Ego4DDataset(..., split="train")`.
 
 ### EgoLife
 
 [EgoLife](https://arxiv.org/abs/2503.03803) (CVPR 2025,
 `lmms-lab/EgoLife`): 6 participants co-living for 7 days, ~265 h of
-Aria-glasses audio, Chinese DenseCaption narrations. Five
+Aria-glasses audio, Chinese DenseCaption narrations. Six
 self-contained per-stage scripts. Stages 2 (CPU) and 3 (GPU) are
 independent and run in parallel; Stage 4 (GPU) waits for both; Stage 5
-(CPU) waits for 4.
+(GPU, `v2` only) waits for 4; Stage 6 (CPU) waits for 5 (`v2`) or 4 (`v1`).
 
 ```bash
 # Stage 1 — hf snapshot_download lmms-lab/EgoLife
@@ -271,15 +304,26 @@ python scripts/data/egolife/translate_captions.py
 
 # Stage 4 — 3-stage OLMo per 5-min tile: llm_clean → classify (ATUS-6)
 #          → AFG. Coalesces adjacent same-label tiles → actions[].
-python scripts/data/egolife/annotate_manifest.py \
+python scripts/data/egolife/annotate_manifest.py --version v1 \
     --audio-manifest datasets/egolife/audio/audio_manifest.json \
     --translated-root datasets/egolife/translated/DenseCaption \
     --output-dir datasets/egolife
 
-# Stage 5 — assemble Ego4D-shape manifest.json (passes.1.actions[] +
-#          passes.1.summaries[] with facts). CPU only.
-python scripts/data/egolife/build_manifest.py
+# Stage 5 (v2 only) — OLMo prose summarization per 5-min window. Reads Stage 4's
+#          activity_labels.json, writes summarized_labels.json with a
+#          new per-window ``summary`` field. Prompt is editable at
+#          scripts/data/egolife/summarize_prompt.txt.
+python scripts/data/egolife/summarize.py \
+    --input datasets/egolife/activity_labels.json \
+    --output datasets/egolife/summarized_labels.json \
+    --prompt scripts/data/egolife/summarize_prompt.txt
+
+# Stage 6 — assemble Ego4D-shape manifest.json (passes.1.actions[] +
+#          passes.1.summaries[] with facts [+ summary for v2]). CPU only.
+python scripts/data/egolife/build_manifest.py --version v1   # v2 reads summarized_labels.json
 ```
+
+Or all stages after the download: `bash scripts/data/egolife/run_pipeline.sh --version v1` (or `v2`).
 
 **Session definition = audio ∩ DenseCaption coverage.** Audio-gap
 threshold 1 s (bimodal — nothing in [30 s, 60 min] band);
@@ -291,7 +335,7 @@ outcome: ~265 h audio → ~193 h retained across ~300-500 sessions.
 not EgoLife paper's 14-category labels — enables direct cross-dataset
 comparison of segmentation numbers.
 
-Per-uid `manifest.json` record (Stage 5 output):
+Per-uid `manifest.json` record (Stage 6 output):
 
 ```json
 {
@@ -319,9 +363,9 @@ Per-uid `manifest.json` record (Stage 5 output):
 
 ### Public manifests
 
-Ego4D and EgoLife both ship a redacted `manifest.public.json` under
-`datasets/<ds>/` that external users can consume directly for
-segmentation evaluation without downloading the raw dataset annotations.
+Ego4D and EgoLife both ship redacted public manifests under `datasets/<ds>/`, one per version:
+`manifest.public.json` (`v1`, Logbook) and `manifest.v2.public.json` (`v2`, Skimming). External users can
+consume them directly for segmentation evaluation without downloading the raw dataset annotations.
 These files are version-controlled; the full annotated manifests
 (`datasets/ego4d/annotated_manifest.json`,
 `datasets/egolife/manifest.json`) are not — they contain content
@@ -343,7 +387,8 @@ What's dropped from the public artifact: Ego4D `raw_summary` / `summary`
 / per-slice `facts` / per-pass `facts[]` / `moments`; EgoLife
 `text_en` / `text_zh` / `facts`.
 
-Description rehydration recipes (run from your own Ego4D / EgoLife download):
+Description rehydration recipes (run from your own Ego4D / EgoLife download; shown for `v1` — for `v2`, use
+`manifest.v2.public.json` and `--version v2`):
 
 ```bash
 # Ego4D
@@ -357,7 +402,7 @@ python scripts/data/ego4d/build_manifest.py \
 python scripts/data/ego4d/annotate_manifest.py \
     --manifest datasets/ego4d/manifest.json \
     --output   datasets/ego4d/annotated_manifest.json \
-    --model-id /path/to/OLMo-2-1124-7B-SFT
+    --version v1
 
 # EgoLife (requires Stage 3 `translate_captions.py` + Stage 4
 # `annotate_manifest.py` on your own data first; --public-manifest
@@ -370,7 +415,7 @@ python scripts/data/egolife/build_manifest.py \
     --output          datasets/egolife/manifest.json
 ```
 
-Regenerate the public manifests after any pipeline change:
+Regenerate the public manifests after any pipeline change (`--output datasets/<ds>/manifest.v2.public.json` for `v2`):
 
 ```bash
 python scripts/data/ego4d/redact_manifest.py
@@ -440,11 +485,11 @@ pipeline does gap-fill + coalesce internally inside `_preprocess_pred`
 — there is no top-level `--gap-fill-label` flag.
 
 Single unified CLI with `--dataset` dispatch. For Ego4D and EgoLife,
-`eval_segmentation.py` works directly against the shipped
-`manifest.public.json` — no rehydration needed. Description-quality eval
+`eval_segmentation.py` works directly against the shipped public manifest of `--version`
+(`manifest.public.json` for `v1`, `manifest.v2.public.json` for `v2`) — no rehydration needed. Description-quality eval
 (`eval_descriptions.py`) requires the rehydrated + annotated manifest
 (see **Public manifests** above) because it needs the licensed
-narration / caption-derived `facts`.
+narration / caption-derived `facts`; its atomic-fact model also follows `--version`.
 
 ```bash
 # Ego4D (per-video, 2 annotator passes → 2 datapoints/uid):
@@ -513,8 +558,65 @@ are GT boundaries in the other.
 See [`scripts/README.md`](scripts/README.md) for end-to-end
 reproduction recipes (E2E arms, cascade arms, SFT training, ablations,
 FLOPs). Paper figures and tables are assembled in
-`notebooks/paper_summary.ipynb` — see
+`notebooks/logbook_summary.ipynb` — see
 [`notebooks/README.md`](notebooks/README.md).
+
+### Reproducing audio skimming experiments
+
+The skimming paper (selecting which 10-s clips of a long recording a segmentation system listens to) has one
+standard notebook, **`notebooks/skimming_summary.ipynb`**. Every figure and table is drawn there, and only there, from
+small git-tracked files in **`paper/data/`**; figures are written to `paper/figs/`. The notebook never reads the raw
+runs or the dataset annotations, so it runs from a plain checkout:
+
+It uses the `v2` data (see **Dataset versions**): prepare Ego4D / EgoLife with `--version v2` (or rehydrate
+`manifest.v2.public.json`), and evaluate with `--version v2`.
+
+```bash
+jupyter nbconvert --to notebook --execute --inplace notebooks/skimming_summary.ipynb
+```
+
+| file in `paper/data/` | produced by | used for |
+|---|---|---|
+| `results.json` | `scripts/paper/collect.py` | Figs 1–4, transfer, Fig 7, tables: one row per (cell, dataset) with seconds listened, fAcc / dF1 (point and recording-level 95% bootstrap CI), evER, bF1, plus `repro` |
+| `raw_metrics.csv` | `scripts/paper/export_paper_data.py` | full results: the Logbook metric set of every paper run, plus the minute-level no-skim runs |
+| `cost_24h.json` | `scripts/paper/cost_24h.py` (needs the Gemma / Qwen tokenizers) | Fig 7, compute table |
+| `overlap.json` | `scripts/paper/overlap.py` | overlap between skim models |
+| `headroom_{gemma,qwen}.json` | `scripts/selection/headroom.py` | validation reward of the top-B subsets |
+| `human_ref.json`, `data_stats.json`, `qwen_length.json`, `det_bf1.json`, `training.json` | `scripts/paper/export_paper_data.py` | human reference, data statistics, Qwen output length, boundary-detector bF1, hyperparameters |
+
+Regenerating `paper/data/` needs the raw runs (`runs/`) and the datasets:
+
+```bash
+python scripts/paper/collect.py            # runs/paper-v1/results.json from every evaluated cell
+python scripts/paper/export_paper_data.py  # -> paper/data/ (all paths inside are relative to the repo root)
+```
+
+A *cell* is one system × skim model × budget (e.g. `cascB_gemma4-31b_selfill-uniform-b4`), evaluated on Ego4D test
+and EgoLife. Every data point is reproducible with one command (paths relative to the repo root):
+
+```bash
+python scripts/paper/repro.py <cell> <dataset>                 # print upstream / generate / seg / desc / collect commands
+python scripts/paper/repro.py <cell> <dataset> --run seg       # re-score the stored cell here
+python scripts/paper/repro.py <cell> <dataset> --run all --out-root runs/repro/cells   # regenerate from scratch
+```
+
+- `upstream` rebuilds the skim model's training command from the config saved in its `metrics.json`
+  (`train_scorer.py` for regression, `train_rl.py` for RL) or the threshold calibration (`calibrate_skim7.py`).
+- `generate` runs `scripts/selection/run_selection_cells.py` for exactly that policy and budget: Gemma4-31B /
+  Qwen3-Omni need a 4-GPU node; the API systems need API credentials (`GOOGLE_API_KEY` for Gemini;
+  `OPENAI_API_KEY` / `OPENAI_BASE_URL` for GPT 5.6).
+- `seg` is `scripts/eval_segmentation.py`; `desc` is the 1-GPU description eval (`scripts/eval_descriptions.py`).
+- `--run generate` refuses the paper's own run roots, so stored cells are never overwritten.
+- Each row of `results.json` stores its commands under `repro`.
+
+Other notebooks behind the appendix: `notebooks/msclap_boundary.ipynb` (MSCLAP boundary analysis: pooling, window
+size vs tolerance, thresholds, novelty on Ego4D / EgoLife vs SINS) and `notebooks/ego_viz.ipynb` (kept-clip
+timelines); both need the raw runs (and `ego_viz` the Ego4D videos).
+
+Where things live (raw runs, not in git): cells and their eval outputs under `runs/paper-v1/cells/`,
+`runs/selection-v2{,-e2e-qwen}/cells/` and `runs/selection-v1/cells/`; regression skim models under
+`runs/selection-v2{,-e2e-qwen}/models/`, RL runs under `runs/paper-v1/rl{,_v2}/`, regression ablations under
+`runs/paper-v1/ablation/`.
 
 ## Contributing
 
@@ -527,7 +629,7 @@ Tests (unittest, runs in ~2 s):
 python -m unittest discover tests
 ```
 
-Baseline: 155 tests passing (heavy-GPU tests requiring `vllm` or
+Baseline: 315 tests passing (heavy-GPU tests requiring `vllm` or
 `torch.cuda` skip cleanly on CPU-only installs).
 
 Linting / formatting: `ruff check` + `ruff format` (or `black` +
@@ -563,7 +665,7 @@ commercial licensing not offered.
   `facebook/nllb-200-distilled-600M` for CN→EN translation.
 - **Qwen2.5-Omni / Qwen3-Omni** — Alibaba Cloud / Qwen team.
 - **AudioFlamingo-3** — NVIDIA.
-- **OLMo-2-1124-7B-SFT** — Allen Institute for AI (AI2).
+- **Olmo-3-7B-Instruct** — Allen Institute for AI (AI2).
 - **EnCLAP** — Kim et al., ICASSP 2024
   (`github.com/jaeyeonkim99/EnCLAP`).
 - **MS-CLAP** — Elizalde et al., ICASSP 2023.

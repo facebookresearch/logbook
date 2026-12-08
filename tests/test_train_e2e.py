@@ -8,7 +8,7 @@
 
 CPU-testable surface is just ``parse_args`` — model load, the Trainer loop, and
 best-checkpoint selection are GPU/Trainer-integration behavior (covered by the
-AWS smoke test). Training now trains + saves only; generation eval is a separate
+GPU smoke test). Training now trains + saves only; generation eval is a separate
 workflow (``scripts/eval_finetuned.py``), so the post-training-eval CLI is gone.
 ``scripts/`` is not a package, so the module is loaded by path.
 """

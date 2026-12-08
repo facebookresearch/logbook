@@ -36,3 +36,6 @@ runs/*
 models/*
 !models/.gitkeep
 long_audio/runs/
+
+# figures written by notebooks/skimming_summary.ipynb
+paper/figs/

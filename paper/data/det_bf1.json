@@ -1,0 +1,181 @@
+{
+ "tolerance_s": 150.0,
+ "density": [
+  1,
+  2,
+  4,
+  8
+ ],
+ "best_threshold": [
+  {
+   "dataset": "SINS",
+   "detector": "cosine K=1",
+   "bF1": 0.49058903202104537,
+   "evenly spaced (same count)": 0.24605954465849392,
+   "flagged fraction": 0.026147134888323275,
+   "recordings": 1
+  },
+  {
+   "dataset": "SINS",
+   "detector": "cosine K=45",
+   "bF1": 0.8848256345964848,
+   "evenly spaced (same count)": 0.24561403508771928,
+   "flagged fraction": 0.03394830035630846,
+   "recordings": 1
+  },
+  {
+   "dataset": "SINS",
+   "detector": "learned boundary",
+   "bF1": 0.2465875727240478,
+   "evenly spaced (same count)": 0.24679787566385505,
+   "flagged fraction": 0.10992354215628496,
+   "recordings": 1
+  },
+  {
+   "dataset": "Ego4D",
+   "detector": "cosine K=1",
+   "bF1": 0.5233746975606166,
+   "evenly spaced (same count)": 0.5253967094938192,
+   "flagged fraction": 0.6,
+   "recordings": 149
+  },
+  {
+   "dataset": "Ego4D",
+   "detector": "cosine K=45",
+   "bF1": 0.531114373237177,
+   "evenly spaced (same count)": 0.5269516009926564,
+   "flagged fraction": 0.6,
+   "recordings": 149
+  },
+  {
+   "dataset": "Ego4D",
+   "detector": "learned boundary",
+   "bF1": 0.5209789239015066,
+   "evenly spaced (same count)": 0.5242662289752956,
+   "flagged fraction": 0.6,
+   "recordings": 149
+  },
+  {
+   "dataset": "EgoLife",
+   "detector": "cosine K=1",
+   "bF1": 0.5679345129791614,
+   "evenly spaced (same count)": 0.567691122515844,
+   "flagged fraction": 0.5265677853634113,
+   "recordings": 182
+  },
+  {
+   "dataset": "EgoLife",
+   "detector": "cosine K=45",
+   "bF1": 0.5723380338618583,
+   "evenly spaced (same count)": 0.5672337933549062,
+   "flagged fraction": 0.5265677853634113,
+   "recordings": 182
+  },
+  {
+   "dataset": "EgoLife",
+   "detector": "learned boundary",
+   "bF1": 0.5759114655773296,
+   "evenly spaced (same count)": 0.5679549663686904,
+   "flagged fraction": 0.46212272097087964,
+   "recordings": 182
+  }
+ ],
+ "matched_density": [
+  {
+   "dataset": "SINS",
+   "detector": "cosine K=1",
+   "1/10 min": 0.4646373881463178,
+   "2/10 min": 0.49241862958895044,
+   "4/10 min": 0.4820648166535051,
+   "8/10 min": 0.4599837718807668
+  },
+  {
+   "dataset": "SINS",
+   "detector": "cosine K=45",
+   "1/10 min": 0.8440671528945092,
+   "2/10 min": 0.8723402919837145,
+   "4/10 min": 0.8749388304551577,
+   "8/10 min": 0.8093400078747923
+  },
+  {
+   "dataset": "SINS",
+   "detector": "learned boundary",
+   "1/10 min": 0.20981076272557128,
+   "2/10 min": 0.21641550829701392,
+   "4/10 min": 0.2387352966790933,
+   "8/10 min": 0.2430014901622059
+  },
+  {
+   "dataset": "SINS",
+   "detector": "evenly spaced",
+   "1/10 min": 0.21556694525249726,
+   "2/10 min": 0.2453514659750092,
+   "4/10 min": 0.2480392156862745,
+   "8/10 min": 0.24871355060034303
+  },
+  {
+   "dataset": "Ego4D",
+   "detector": "cosine K=1",
+   "1/10 min": 0.32146195331024013,
+   "2/10 min": 0.4042816397421366,
+   "4/10 min": 0.4630207007824873,
+   "8/10 min": 0.49382882538112366
+  },
+  {
+   "dataset": "Ego4D",
+   "detector": "cosine K=45",
+   "1/10 min": 0.33660213158337915,
+   "2/10 min": 0.3803514966587495,
+   "4/10 min": 0.4398825417587685,
+   "8/10 min": 0.4780717418838777
+  },
+  {
+   "dataset": "Ego4D",
+   "detector": "learned boundary",
+   "1/10 min": 0.3497131680253983,
+   "2/10 min": 0.4019302592300497,
+   "4/10 min": 0.4404727727632471,
+   "8/10 min": 0.48397917056913287
+  },
+  {
+   "dataset": "Ego4D",
+   "detector": "evenly spaced",
+   "1/10 min": 0.4505816245982888,
+   "2/10 min": 0.5568229806314859,
+   "4/10 min": 0.568585149475228,
+   "8/10 min": 0.5411631610917224
+  },
+  {
+   "dataset": "EgoLife",
+   "detector": "cosine K=1",
+   "1/10 min": 0.39336375897260967,
+   "2/10 min": 0.46897879298435413,
+   "4/10 min": 0.5270828258622593,
+   "8/10 min": 0.5522497050538978
+  },
+  {
+   "dataset": "EgoLife",
+   "detector": "cosine K=45",
+   "1/10 min": 0.33782535039146855,
+   "2/10 min": 0.42008204027963564,
+   "4/10 min": 0.49008659611101546,
+   "8/10 min": 0.542284841859354
+  },
+  {
+   "dataset": "EgoLife",
+   "detector": "learned boundary",
+   "1/10 min": 0.3610625176909141,
+   "2/10 min": 0.42866278531954055,
+   "4/10 min": 0.5027278857465839,
+   "8/10 min": 0.5482931134691259
+  },
+  {
+   "dataset": "EgoLife",
+   "detector": "evenly spaced",
+   "1/10 min": 0.4858984639350708,
+   "2/10 min": 0.596343299758214,
+   "4/10 min": 0.5708719420374891,
+   "8/10 min": 0.5716531520257117
+  }
+ ]
+}

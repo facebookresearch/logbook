@@ -1,0 +1,228 @@
+{
+ "cap": 2048,
+ "tokenizer": "Qwen3-Omni",
+ "table": [
+  {
+   "system": "Casc. Gemma 4",
+   "B": 1,
+   "skimmed (s)": 10,
+   "n": 4236,
+   "tokens p50": 71,
+   "tokens p90": 76,
+   "segments p50": 1,
+   "segment length p50 (s)": 10.0,
+   "cut off at 2048 (%)": 0.0
+  },
+  {
+   "system": "Casc. Gemma 4",
+   "B": 2,
+   "skimmed (s)": 20,
+   "n": 4044,
+   "tokens p50": 125,
+   "tokens p90": 134,
+   "segments p50": 2,
+   "segment length p50 (s)": 10.0,
+   "cut off at 2048 (%)": 0.0
+  },
+  {
+   "system": "Casc. Gemma 4",
+   "B": 4,
+   "skimmed (s)": 40,
+   "n": 3444,
+   "tokens p50": 188,
+   "tokens p90": 243,
+   "segments p50": 3,
+   "segment length p50 (s)": 10.0,
+   "cut off at 2048 (%)": 0.0
+  },
+  {
+   "system": "Casc. Gemma 4",
+   "B": 8,
+   "skimmed (s)": 80,
+   "n": 3216,
+   "tokens p50": 242,
+   "tokens p90": 380,
+   "segments p50": 4,
+   "segment length p50 (s)": 10.0,
+   "cut off at 2048 (%)": 0.0
+  },
+  {
+   "system": "Casc. Gemma 4",
+   "B": 16,
+   "skimmed (s)": 160,
+   "n": 3120,
+   "tokens p50": 343,
+   "tokens p90": 527,
+   "segments p50": 6,
+   "segment length p50 (s)": 20.0,
+   "cut off at 2048 (%)": 0.0
+  },
+  {
+   "system": "Casc. Gemma 4",
+   "B": "no-skim",
+   "skimmed (s)": 600,
+   "n": 258,
+   "tokens p50": 660,
+   "tokens p90": 1240,
+   "segments p50": 12,
+   "segment length p50 (s)": 30.0,
+   "cut off at 2048 (%)": 0.0
+  },
+  {
+   "system": "E2E Qwen 3-o",
+   "B": 1,
+   "skimmed (s)": 10,
+   "n": 4236,
+   "tokens p50": 85,
+   "tokens p90": 150,
+   "segments p50": 1,
+   "segment length p50 (s)": 9.0,
+   "cut off at 2048 (%)": 0.0
+  },
+  {
+   "system": "E2E Qwen 3-o",
+   "B": 2,
+   "skimmed (s)": 20,
+   "n": 4044,
+   "tokens p50": 139,
+   "tokens p90": 313,
+   "segments p50": 2,
+   "segment length p50 (s)": 7.0,
+   "cut off at 2048 (%)": 0.0
+  },
+  {
+   "system": "E2E Qwen 3-o",
+   "B": 4,
+   "skimmed (s)": 40,
+   "n": 3444,
+   "tokens p50": 248,
+   "tokens p90": 632,
+   "segments p50": 4,
+   "segment length p50 (s)": 4.0,
+   "cut off at 2048 (%)": 0.0
+  },
+  {
+   "system": "E2E Qwen 3-o",
+   "B": 8,
+   "skimmed (s)": 80,
+   "n": 3216,
+   "tokens p50": 575,
+   "tokens p90": 1879,
+   "segments p50": 9,
+   "segment length p50 (s)": 3.0,
+   "cut off at 2048 (%)": 7.9
+  },
+  {
+   "system": "E2E Qwen 3-o",
+   "B": 16,
+   "skimmed (s)": 160,
+   "n": 3120,
+   "tokens p50": 1719,
+   "tokens p90": 2048,
+   "segments p50": 29,
+   "segment length p50 (s)": 3.0,
+   "cut off at 2048 (%)": 41.3
+  },
+  {
+   "system": "E2E Qwen 3-o",
+   "B": "no-skim",
+   "skimmed (s)": 600,
+   "n": 258,
+   "tokens p50": 2048,
+   "tokens p90": 2048,
+   "segments p50": 35,
+   "segment length p50 (s)": 2.0,
+   "cut off at 2048 (%)": 80.2
+  }
+ ],
+ "curves": {
+  "Casc. Gemma": [
+   {
+    "skimmed_s": 10,
+    "tokens_p10": 66.0,
+    "tokens_p50": 71.0,
+    "tokens_p90": 76.0,
+    "segment_length_p50": 10.0
+   },
+   {
+    "skimmed_s": 20,
+    "tokens_p10": 73.0,
+    "tokens_p50": 125.0,
+    "tokens_p90": 134.0,
+    "segment_length_p50": 10.0
+   },
+   {
+    "skimmed_s": 40,
+    "tokens_p10": 78.0,
+    "tokens_p50": 188.0,
+    "tokens_p90": 243.0,
+    "segment_length_p50": 10.0
+   },
+   {
+    "skimmed_s": 80,
+    "tokens_p10": 88.0,
+    "tokens_p50": 242.0,
+    "tokens_p90": 380.5,
+    "segment_length_p50": 10.0
+   },
+   {
+    "skimmed_s": 160,
+    "tokens_p10": 180.0,
+    "tokens_p50": 343.0,
+    "tokens_p90": 527.0999999999999,
+    "segment_length_p50": 20.0
+   },
+   {
+    "skimmed_s": 600,
+    "tokens_p10": 267.3,
+    "tokens_p50": 660.5,
+    "tokens_p90": 1240.9,
+    "segment_length_p50": 30.0
+   }
+  ],
+  "E2E Qwen": [
+   {
+    "skimmed_s": 10,
+    "tokens_p10": 73.0,
+    "tokens_p50": 85.0,
+    "tokens_p90": 150.0,
+    "segment_length_p50": 9.0
+   },
+   {
+    "skimmed_s": 20,
+    "tokens_p10": 76.0,
+    "tokens_p50": 139.0,
+    "tokens_p90": 313.0,
+    "segment_length_p50": 7.0
+   },
+   {
+    "skimmed_s": 40,
+    "tokens_p10": 79.0,
+    "tokens_p50": 248.0,
+    "tokens_p90": 632.4000000000005,
+    "segment_length_p50": 4.0
+   },
+   {
+    "skimmed_s": 80,
+    "tokens_p10": 84.0,
+    "tokens_p50": 575.5,
+    "tokens_p90": 1879.0,
+    "segment_length_p50": 3.0
+   },
+   {
+    "skimmed_s": 160,
+    "tokens_p10": 88.0,
+    "tokens_p50": 1719.5,
+    "tokens_p90": 2048.0,
+    "segment_length_p50": 3.0
+   },
+   {
+    "skimmed_s": 600,
+    "tokens_p10": 181.70000000000005,
+    "tokens_p50": 2048.0,
+    "tokens_p90": 2048.0,
+    "segment_length_p50": 2.0
+   }
+  ]
+ }
+}

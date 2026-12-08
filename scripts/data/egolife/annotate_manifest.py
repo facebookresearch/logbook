@@ -8,9 +8,10 @@
 (clean, classify, afg) per 5-min window + coalesce into ``actions``.
 
 For each session, bins translated DenseCaption fragments into
-non-overlapping 5-min windows and runs OLMo-2-SFT (in one shared vLLM
-instance) through CLEAN (rewrite first-person as "the wearer"),
-CLASSIFY (vLLM guided-choice over the ATUS-6 labels), and AFG (BM25 +
+non-overlapping 5-min windows and runs OLMo (in one shared vLLM
+instance) through CLEAN (rewrite first-person as "the wearer" + strip
+proper names of other people), CLASSIFY (vLLM guided-choice over the
+ATUS-6 labels), and AFG (BM25 +
 FActScore-style atomic facts). Adjacent same-label windows are coalesced
 into variable-length ``actions`` runs. Writes
 ``<output_root>/activity_labels.json``. GPU stage.
@@ -32,6 +33,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
 from long_audio.datasets.egolife.schema import EGOLIFE_HINTS, EGOLIFE_LABELS
+from long_audio.datasets.versions import add_version_arg, preset
 from long_audio.eval.description.afg import (
     afg_messages,
     BM25DemoRetriever,
@@ -41,7 +43,7 @@ from long_audio.eval.description.afg import (
 from long_audio.utils.events import coalesce_runs, tile_by_midpoint
 
 
-DEFAULT_MODEL = "allenai/OLMo-2-1124-7B-SFT"
+DEFAULT_MODEL = "allenai/Olmo-3-7B-Instruct"
 DEFAULT_WINDOW_S = 300  # 5 minutes, matches Ego4D classifier granularity
 DEFAULT_AUDIO_MANIFEST = (
     REPO_ROOT / "datasets" / "egolife" / "audio" / "audio_manifest.json"
@@ -56,7 +58,10 @@ DEFAULT_OUTPUT_DIR = REPO_ROOT / "datasets" / "egolife"
 # Prompts — llm_clean, classify (ATUS-6), afg
 # --------------------------------------------------------------------------
 
-_CLEAN_SYSTEM_PROMPT = (
+# CLEAN prompt is version-dependent. v1 (Logbook) keeps proper names
+# verbatim; v2 (Skimming) strips them to "another person" / "other people"
+# to mirror Ego4D CLEAN Rule 2. Selected via --prompt-version (default: --version).
+_CLEAN_SYSTEM_PROMPT_V1 = (
     "You are a text cleaner for EgoLife DenseCaption windows. The input is "
     "a machine translation of Chinese first-person narrations (~150 short "
     "clauses concatenated) captured by the recording wearer over ~5 minutes. "
@@ -75,10 +80,44 @@ _CLEAN_SYSTEM_PROMPT = (
     "text on a single line, no preamble, no explanation."
 )
 
+_CLEAN_SYSTEM_PROMPT_V2 = (
+    "You are a text cleaner for EgoLife DenseCaption windows. The input is "
+    "a machine translation of Chinese first-person narrations (~150 short "
+    "clauses concatenated) captured by the recording wearer over ~5 minutes. "
+    "Rewrite the text as follows.\n\n"
+    "1. First-person references to the recording wearer become third-person "
+    "'the wearer' (matching verb agreement and possessive):\n"
+    "  - 'I' (subject) -> 'the wearer'\n"
+    "  - 'me' (object) -> 'the wearer'\n"
+    "  - 'my' / 'mine' -> \"the wearer's\"\n"
+    "  - 'myself' -> 'themself'\n"
+    "  - 'we' / 'us' / 'our' when the group includes the wearer -> "
+    "'the wearer and the others' (subject/object as needed)\n\n"
+    "2. Proper names of other people (Jake, Alice, Tasha, Lucia, Katrina, "
+    "Shure, or any other proper name used as a person identifier) are "
+    "replaced:\n"
+    "  - A single name used as a person -> 'another person'.\n"
+    "  - A list of names (e.g. 'Jake and Alice', 'Tasha, Lucia and Shure')"
+    " -> 'other people'.\n"
+    "  - Possessive forms -> \"another person's\" (e.g. \"Jake's phone\" -> "
+    "\"another person's phone\").\n"
+    "  - When a gender word ('man', 'woman', 'person', 'boy', 'girl', "
+    "'lady', 'kid', 'child') is followed by a proper name, keep the gender "
+    "word and drop the name (e.g. 'the boy Jake' -> 'the boy').\n\n"
+    "3. Do not add, remove, or reword any factual content. Do not "
+    "editorialize. Output ONLY the rewritten text on a single line, no "
+    "preamble, no explanation."
+)
 
-def _clean_messages(text: str) -> list[dict[str, str]]:
+_CLEAN_SYSTEM_PROMPTS = {
+    "v1": _CLEAN_SYSTEM_PROMPT_V1,  # Logbook: keeps proper names
+    "v2": _CLEAN_SYSTEM_PROMPT_V2,  # Skimming: strips proper names of other people
+}
+
+
+def _clean_messages(text: str, prompt_version: str) -> list[dict[str, str]]:
     return [
-        {"role": "system", "content": _CLEAN_SYSTEM_PROMPT},
+        {"role": "system", "content": _CLEAN_SYSTEM_PROMPTS[prompt_version]},
         {"role": "user", "content": text},
     ]
 
@@ -299,12 +338,27 @@ def main() -> int:
         help="Stage-3 output root containing translated DenseCaption " "JSONL files.",
     )
     p.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
-    p.add_argument("--model-id", default=DEFAULT_MODEL)
+    add_version_arg(p)
+    p.add_argument("--model-id", default=None, help="Annotation model (default: the --version preset).")
     p.add_argument("--window-s", type=float, default=DEFAULT_WINDOW_S)
     p.add_argument(
         "--limit", type=int, default=None, help="Process only first N sessions (smoke)."
     )
+    p.add_argument(
+        "--prompt-version", choices=("v1", "v2"), default=None,
+        help="CLEAN prompt variant (default: --version). v2 strips proper names of other people "
+        "to 'another person' / 'other people'; v1 keeps names verbatim.",
+    )
+    p.add_argument(
+        "--afg-max-tokens", type=int, default=None,
+        help="max_tokens budget for the AFG pass (default: --version; v1 used 128, which truncates ~2%% of "
+        "outputs; v2 768).",
+    )
     args = p.parse_args()
+    pre = preset(args.version)
+    args.model_id = args.model_id or pre["annotation_model"]
+    args.prompt_version = args.prompt_version or pre["egolife_clean_prompt"]
+    args.afg_max_tokens = args.afg_max_tokens or pre["egolife_afg_max_tokens"]
 
     audio_manifest = json.loads(args.audio_manifest.read_text())
     sessions = audio_manifest["sessions"]
@@ -355,7 +409,7 @@ def main() -> int:
         per_session_windows[uid] = windows
         for i, w in enumerate(windows):
             # Every window is guaranteed non-empty by _window_fragments.
-            clean_prompts.append(_clean_messages(w["text"]))
+            clean_prompts.append(_clean_messages(w["text"], args.prompt_version))
             prompt_index.append((uid, i))
 
     print(
@@ -401,12 +455,13 @@ def main() -> int:
     for t in cleaned_texts:
         demo_sent, demo_facts = afg_retriever.top1(t)
         afg_prompts_list.append(afg_messages(t, demo_sent, demo_facts))
-    # max_tokens=768: EgoLife cleaned_text is ~2000-2500 chars (~150
-    # DenseCaption fragments per 5-min window). AFG emits ~14 bullets per
-    # window and Ego4D's default 128 truncates mid-bullet, yielding
-    # ~2% stub facts ("The.", "The wearer."). 768 tokens = ~50 bullets
-    # of headroom.
-    afg_replies = batch.chat(afg_prompts_list, max_tokens=768, guided_choice=None)
+    # max_tokens (--afg-max-tokens, default from --version): EgoLife cleaned_text is ~2000-2500 chars
+    # (~150 DenseCaption fragments per 5-min window). AFG emits ~14 bullets
+    # per window; v1's 128 truncates mid-bullet, yielding ~2% stub facts
+    # ("The.", "The wearer."); v2's 768 tokens = ~50 bullets of headroom.
+    afg_replies = batch.chat(
+        afg_prompts_list, max_tokens=args.afg_max_tokens, guided_choice=None
+    )
     assert len(afg_replies) == len(cleaned_texts)
 
     # Reattach classify + afg replies to their windows. parse_class raises

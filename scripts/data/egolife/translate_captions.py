@@ -19,7 +19,7 @@ default on GPU), and emits one JSONL per input SRT:
 The output preserves the original Chinese text so downstream code can
 re-translate later if we swap models.
 
-GPU stage; submit to AWS SLURM h100 or a100.
+GPU stage (H100 or A100).
 """
 
 from __future__ import annotations
