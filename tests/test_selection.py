@@ -47,6 +47,27 @@ def test_build_windows_grid_and_gt_clipping():
     assert ws[2]["duration_s"] == 100.0
 
 
+def test_build_windows_last_window_ignores_captions_after_the_end():
+    passes = {"1": [{"start": 600, "end": 610, "event": "leisure"}]}
+    caps = [
+        {"start_s": s, "end_s": e, "description": f"cap at {s:.0f}"}
+        for s, e in [(609.0, 612.0), (610.0, 611.0), (611.0, 612.0)]
+    ]
+    ws = build_windows("u", "ego4d", caps, 610.0, passes)
+    assert [w["window_idx"] for w in ws] == [1]
+    assert [(c["start_s"], c["end_s"]) for c in ws[0]["captions"]] == [(9.0, 10.0)]
+
+
+def test_build_windows_skips_last_window_without_captions_before_the_end():
+    passes = {"1": [{"start": 0, "end": 610, "event": "leisure"}]}
+    caps = [
+        {"start_s": s, "end_s": s + 1.0, "description": f"cap at {s:.0f}"}
+        for s in (599.0, 610.0, 611.0)
+    ]
+    ws = build_windows("u", "ego4d", caps, 610.0, passes)
+    assert [w["window_idx"] for w in ws] == [0]
+
+
 def test_selection_clips_cover_window_and_retime():
     clips = selection_clips(_window(), [20, 3, 40, 59])
     assert [c.clip for c in clips] == [3, 20, 40, 59]
