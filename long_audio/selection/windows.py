@@ -9,7 +9,9 @@
 A window is one cascade Stage-B input: the Stage-A captions whose start falls in
 [600 w, 600 (w+1)) (same grouping as ``inference.cascade._window_descriptions``),
 re-expressed in window-relative seconds, plus each annotator pass's GT actions
-clipped to the window (also window-relative) for the reward.
+clipped to the window (also window-relative) for the reward. The last window ends
+with the recording, so captions that start at or after the recording end are left
+out.
 
 ``budget(n)`` is the number of captions a selector may keep: 6.25 % of the
 window's captions (4 of 60 for a full 10-min window), at least 1.
@@ -62,7 +64,7 @@ def build_windows(uid: str, dataset: str, captions: list[dict], duration_s: floa
     for w in range(math.ceil(duration_s / window_s)):
         w0, w1 = w * window_s, min((w + 1) * window_s, duration_s)
         caps = [{"start_s": c["start_s"] - w0, "end_s": min(c["end_s"], w1) - w0, "description": c["description"]}
-                for c in captions if w0 <= c["start_s"] < w0 + window_s]
+                for c in captions if w0 <= c["start_s"] < w1]
         if not caps:
             continue
         gt = {p: g for p, acts in passes.items() if (g := clip_actions(acts, w0, w1))}
